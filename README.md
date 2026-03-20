@@ -101,6 +101,51 @@ We use a **Fully Serverless** architecture to ensure zero maintenance and infini
 
 ---
 
+## 🎯 Hackathon Abstract & Pitch Kit
+
+### 1) Project Understanding (Simple Explanation)
+SymptomSage AI is an **AI-powered first-response health assistant** that helps users understand symptom urgency before they reach a doctor.  
+It combines:
+- **Real-time conversation** (voice/text triage)
+- **Risk-based reasoning** (Emergency/High/Medium/Low)
+- **Medical image support** (for visible symptoms)
+- **Hospital discovery** (nearby care options)
+- **Report generation** (download/email summary)
+- **Memory of past sessions** (better follow-up guidance)
+- **Low-network/offline fallback** (for reliability in difficult conditions)
+
+### 2) Hackathon Abstract (Ready to Use)
+**Abstract:**  
+SymptomSage AI is a conversational medical triage assistant designed to reduce delays in early health guidance. Instead of static symptom forms, it enables natural dialogue through voice and text, asks clinically relevant follow-up questions, and classifies urgency into explainable risk tiers. The platform combines Gemini-powered reasoning, multimodal analysis for symptom images, and location-aware care recommendations to route users toward the right next step faster. To improve accessibility, SymptomSage also supports low-network/offline assessment pathways. By generating structured consultation summaries and preserving contextual memory across sessions, the system provides continuity, clarity, and faster decision support for everyday users and underserved regions.
+
+### 3) 60-Second Pitch Script
+"Healthcare delays often start before patients even reach a clinic. People don’t know if their symptoms are urgent, and most apps are form-heavy or fail in weak internet areas.  
+SymptomSage AI solves this with a real-time conversational triage assistant. It listens, asks follow-up questions like a first-line medical screener, explains risk levels, and instantly suggests next steps. For high-risk cases, it can guide users to nearby hospitals.  
+What makes us different is multimodal and resilient care: voice/text, image-based analysis, memory-driven continuity, and offline-capable assessment logic.  
+SymptomSage AI acts as an intelligent bridge between symptom confusion and timely medical action." 
+
+### 4) Differentiator Ideas for Further Development
+1. **Character AI Medical Guide (Your Idea)**  
+   Replace/augment the current voice flow with an expressive AI character (doctor-like avatar) that talks naturally, responds in real time, and adapts tone based on case severity for stronger trust and engagement.
+2. **Multilingual Triage Layer**  
+   Add seamless language switching + regional symptom phrasing for broader adoption in diverse communities.
+3. **Explainable Risk Breakdown**  
+   Visual "why this risk score" panel (symptoms, red flags, confidence) to improve user trust and clinical transparency.
+4. **Medication Interaction Warnings**  
+   Detect user-mentioned medicines and flag known interaction risks during triage.
+5. **Recovery Timeline + Smart Follow-ups**  
+   Generate expected recovery checkpoints and notify when escalation is needed.
+6. **Anonymous Case Pattern Insights**  
+   Show outcomes from similar anonymized symptom profiles to improve decision confidence.
+
+### 5) Why Character AI Is a Strong Hackathon Upgrade
+- **Human-like communication** improves comfort during health anxiety moments.
+- **Demo wow-factor** for judges while still tied to real utility.
+- **Natural fit** with existing real-time conversational architecture.
+- **Better onboarding** for non-technical or elderly users via a face-to-face style interaction.
+
+---
+
 ## 🛠️ Tech Highlights
 - **AI Engine:** Google Gemini 2.0 Flash (Exp)
 - **Voice System:** WebRTC / Live Audio Streaming
