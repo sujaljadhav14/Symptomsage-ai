@@ -752,8 +752,10 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
         setStatus(ConnectionStatus.DISCONNECTED);
         sessionRef.current = null;
 
-        // Flush any pending transcription before closing
-        const finalMessages = [...messagesRef.current];
+        // Flush any pending transcription
+        const finalMessages = [...messages];
+        
+        // Add any remaining uncommitted Gemini Live text
         if (currentInputText.current) {
             finalMessages.push({
                 id: 'final-user',
@@ -774,11 +776,13 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
         }
 
         if (finalMessages.length > 0 && user?.id) {
-            console.log('Finalizing session with', finalMessages.length, 'messages');
+            console.log('Finalizing session with', finalMessages.length, 'total messages');
             saveChatHistory(user.id, finalMessages);
             summarizeSession(finalMessages);
+            setStatus(ConnectionStatus.DISCONNECTED);
         } else {
             console.warn('No messages to summarize or user not authenticated');
+            setStatus(ConnectionStatus.DISCONNECTED);
         }
     };
 
@@ -1511,7 +1515,7 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                         </div>
 
                                         <div className="w-full">
-                                            {status !== ConnectionStatus.CONNECTED ? (
+                                            {(status !== ConnectionStatus.CONNECTED && (provider === 'gemini' || messages.length === 0)) ? (
                                                 <button
                                                     onClick={startSession}
                                                     disabled={status === ConnectionStatus.CONNECTING}
@@ -1530,7 +1534,7 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                                             <div className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center">
                                                                 <Activity className="w-4 h-4" />
                                                             </div>
-                                                            Start Consultation
+                                                            {provider === 'gemini' ? 'Start Voice Session' : 'Start Text Session'}
                                                         </>
                                                     )}
                                                 </button>
@@ -1542,7 +1546,7 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                                     <div className="w-8 h-8 rounded-full bg-red-100/50 flex items-center justify-center">
                                                         <div className="w-3 h-3 bg-red-600 rounded-sm" />
                                                     </div>
-                                                    Stop Session
+                                                    {provider === 'local' ? 'End Consultation & Report' : 'Stop Session'}
                                                 </button>
                                             )}
                                         </div>
