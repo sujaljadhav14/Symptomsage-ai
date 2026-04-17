@@ -23,6 +23,7 @@ const ImageAnalysis: React.FC<ImageAnalysisProps> = ({ onBack }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isCameraActive, setIsCameraActive] = useState(false);
+    const [provider, setProvider] = useState<'gemini' | 'local'>((import.meta as any).env.VITE_AI_PROVIDER || 'gemini');
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
@@ -105,20 +106,21 @@ const ImageAnalysis: React.FC<ImageAnalysisProps> = ({ onBack }) => {
         setError(null);
 
         try {
-            const apiKey = (import.meta as any).env.VITE_GEMINI_API_KEY || '';
+            if (provider === 'gemini') {
+                const apiKey = (import.meta as any).env.VITE_GEMINI_API_KEY || '';
 
-            if (!apiKey || apiKey === 'PLACEHOLDER_API_KEY') {
-                throw new Error('Gemini API key not configured');
-            }
+                if (!apiKey || apiKey === 'PLACEHOLDER_API_KEY') {
+                    throw new Error('Gemini API key not configured');
+                }
 
-            // Convert base64 to proper format for Gemini
-            const base64Data = capturedImage.split(',')[1];
+                // Convert base64 to proper format for Gemini
+                const base64Data = capturedImage.split(',')[1];
 
-            const requestBody = {
-                contents: [{
-                    parts: [
-                        {
-                            text: `You are a medical AI assistant. Analyze this medical image and provide:
+                const requestBody = {
+                    contents: [{
+                        parts: [
+                            {
+                                text: `You are a medical AI assistant. Analyze this medical image and provide:
 1. A brief description of what you observe
 2. Potential medical concerns or symptoms visible
 3. Recommended immediate actions or precautions
@@ -127,58 +129,86 @@ const ImageAnalysis: React.FC<ImageAnalysisProps> = ({ onBack }) => {
 IMPORTANT: Always include a disclaimer that this is not a professional medical diagnosis and the user should consult a healthcare provider for accurate diagnosis and treatment.
 
 Be professional, empathetic, and clear in your response.`
-                        },
-                        {
-                            inline_data: {
-                                mime_type: "image/jpeg",
-                                data: base64Data
+                            },
+                            {
+                                inline_data: {
+                                    mime_type: "image/jpeg",
+                                    data: base64Data
+                                }
                             }
-                        }
-                    ]
-                }]
-            };
+                        ]
+                    }]
+                };
 
-            const response = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-                {
+                const CONTENT_MODEL = (import.meta as any).env.VITE_GEMINI_CONTENT_MODEL || 'gemini-3-flash-preview';
+
+                const response = await fetch(
+                    `https://generativelanguage.googleapis.com/v1beta/models/${CONTENT_MODEL}:generateContent?key=${apiKey}`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(requestBody)
+                    }
+                );
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => null);
+                    const errorMessage = errorData?.error?.message || response.statusText;
+
+                    if (response.status === 429) {
+                        throw new Error('Rate limit exceeded. Please wait a moment and try again.');
+                    } else if (response.status === 403) {
+                        throw new Error('API key invalid or Vision API not enabled. Please check your Gemini API key.');
+                    } else {
+                        throw new Error(`API request failed (${response.status}): ${errorMessage}`);
+                    }
+                }
+
+                const data = await response.json();
+                const resultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                if (resultText) {
+                    setAnalysisResult({ text: resultText, timestamp: new Date() });
+                } else {
+                    throw new Error('No analysis result received from AI');
+                }
+            } else {
+                // LOCAL OLLAMA LOGIC
+                const base64Data = capturedImage.split(',')[1];
+                
+                const response = await fetch('/api/ollama/api/generate', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(requestBody)
-                }
-            );
+                    body: JSON.stringify({
+                        model: 'llava',
+                        prompt: `You are a medical AI assistant. Analyze this medical image and provide:
+1. A brief description of what you observe
+2. Potential medical concerns or symptoms visible
+3. Recommended immediate actions or precautions
+4. Whether the person should seek immediate medical attention
 
-            if (!response.ok) {
-                // Get detailed error message from response
-                const errorData = await response.json().catch(() => null);
-                const errorMessage = errorData?.error?.message || response.statusText;
-
-                // Check for specific error types
-                if (response.status === 429) {
-                    throw new Error('Rate limit exceeded. Please wait a moment and try again.');
-                } else if (response.status === 403) {
-                    throw new Error('API key invalid or Vision API not enabled. Please check your Gemini API key.');
-                } else if (response.status === 400) {
-                    throw new Error(`Invalid request: ${errorMessage}`);
-                } else {
-                    throw new Error(`API request failed (${response.status}): ${errorMessage}`);
-                }
-            }
-
-            const data = await response.json();
-            const resultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-
-            if (resultText) {
-                setAnalysisResult({
-                    text: resultText,
-                    timestamp: new Date()
+IMPORTANT: Always include a disclaimer that this is not a professional medical diagnosis and the user should consult a healthcare provider for accurate diagnosis and treatment.`,
+                        stream: false,
+                        images: [base64Data]
+                    })
                 });
-                // Auto-scroll to results after a short delay to allow mounting
-                setTimeout(() => {
-                    resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }, 100);
-            } else {
-                throw new Error('No analysis result received from AI');
+
+                if (!response.ok) {
+                    throw new Error('Failed to connect to local AI engine. Make sure Ollama is running and you have pulled the "llava" model.');
+                }
+
+                const data = await response.json();
+                if (data.response) {
+                    setAnalysisResult({ text: data.response, timestamp: new Date() });
+                } else {
+                    throw new Error('No assessment received from local engine');
+                }
             }
+
+            // Auto-scroll to results after a short delay to allow mounting
+            setTimeout(() => {
+                resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 100);
         } catch (err: any) {
             console.error('Analysis error:', err);
             setError(err.message || 'Failed to analyze image. Please try again.');
@@ -226,6 +256,21 @@ Be professional, empathetic, and clear in your response.`
                         <span className="hidden sm:inline">Clear</span>
                     </button>
                 )}
+
+                <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
+                    <button
+                        onClick={() => setProvider('gemini')}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all ${provider === 'gemini' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                    >
+                        Gemini (Cloud)
+                    </button>
+                    <button
+                        onClick={() => setProvider('local')}
+                        className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all ${provider === 'local' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                    >
+                        Ollama (Local)
+                    </button>
+                </div>
             </header>
 
             {/* Error Banner */}

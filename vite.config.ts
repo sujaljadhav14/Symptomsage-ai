@@ -7,7 +7,22 @@ export default defineConfig(({ mode }) => {
     return {
       server: {
         port: 3000,
+        strictPort: true,
         host: '0.0.0.0',
+        proxy: {
+          '/api/ollama': {
+            target: 'http://localhost:11434',
+            changeOrigin: true,
+            timeout: 120000,
+            proxyTimeout: 120000,
+            rewrite: (path) => path.replace(/^\/api\/ollama/, ''),
+          },
+          '/api': {
+            target: 'http://localhost:5005',
+            changeOrigin: true,
+            secure: false,
+          }
+        }
       },
       plugins: [react()],
       define: {

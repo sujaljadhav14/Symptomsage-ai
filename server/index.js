@@ -8,6 +8,8 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+import { createProxyMiddleware } from 'http-proxy-middleware';
+
 // Load env vars from root .env.local
 dotenv.config({ path: join(__dirname, '../.env.local') });
 
@@ -15,12 +17,21 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Ollama Proxy
+app.use('/api/ollama', createProxyMiddleware({
+    target: process.env.VITE_OLLAMA_URL || 'http://localhost:11434',
+    changeOrigin: true,
+    pathRewrite: {
+        '^/api/ollama': '', // Remove /api/ollama prefix when forwarding
+    },
+}));
+
 // Health check endpoint
 app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date() });
 });
 
-const PORT = process.env.SERVER_PORT || 3001;
+const PORT = process.env.SERVER_PORT || 5005;
 
 // POST /api/send-report
 app.post('/api/send-report', async (req, res) => {

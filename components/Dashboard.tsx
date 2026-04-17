@@ -13,12 +13,13 @@ import { useUser, UserButton } from '@clerk/clerk-react';
 import {
     BookOpen, Activity, History, MessageSquare, Download, Mail, Loader2, Bot,
     ChevronRight, Search, Clock, Home, Bell, Sparkles, ArrowRight,
-    Zap, Heart, Sun, Moon, CloudSun, Camera, ClipboardList, MapPin, CheckCircle2
+    Zap, Heart, Sun, Moon, CloudSun, Camera, ClipboardList, MapPin, CheckCircle2, X
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate, useParams } from 'react-router-dom';
 
-const MODEL_NAME = 'gemini-2.0-flash-exp';
+const MODEL_NAME = (import.meta as any).env.VITE_GEMINI_LIVE_MODEL || 'gemini-3.1-flash-live-preview';
+const CONTENT_MODEL = (import.meta as any).env.VITE_GEMINI_CONTENT_MODEL || 'gemini-3-flash-preview';
 const SYSTEM_INSTRUCTION = `
 You are SymptomSage, a professional and empathetic medical triage assistant. 
 Your goal is to help users understand their symptoms and determine the urgency of seeking medical care.
@@ -58,6 +59,11 @@ const Dashboard: React.FC = () => {
     const [sendingEmail, setSendingEmail] = useState(false);
     const [liveTranscription, setLiveTranscription] = useState('');
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [provider, setProvider] = useState<'gemini' | 'local'>((import.meta as any).env.VITE_AI_PROVIDER || 'gemini');
+    const [localInput, setLocalInput] = useState('');
+    const [isLocalLoading, setIsLocalLoading] = useState(false);
+    const [isLocalSpeaking, setIsLocalSpeaking] = useState(false);
+    const [isLocalListening, setIsLocalListening] = useState(false);
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     // AI-powered features state
@@ -86,7 +92,7 @@ const Dashboard: React.FC = () => {
 
     const addMessage = useCallback((role: 'user' | 'assistant', text: string) => {
         if (!text.trim()) return;
-        const newMessage = {
+        const newMessage: Message = {
             id: Math.random().toString(36).substring(7),
             role,
             text,
@@ -95,6 +101,68 @@ const Dashboard: React.FC = () => {
         setMessages(prev => [...prev, newMessage]);
         messagesRef.current = [...messagesRef.current, newMessage];
     }, []);
+
+    // TTS Observer for Local Mode
+    useEffect(() => {
+        const lastMessage = messages[messages.length - 1];
+        if (provider === 'local' && lastMessage?.role === 'assistant') {
+            speak(lastMessage.text);
+        }
+    }, [messages, provider]);
+
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages]);
+
+    const speak = (text: string) => {
+        if (!window.speechSynthesis) return;
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.onstart = () => setIsLocalSpeaking(true);
+        utterance.onend = () => setIsLocalSpeaking(false);
+        utterance.onerror = () => setIsLocalSpeaking(false);
+        window.speechSynthesis.speak(utterance);
+    };
+
+    const toggleLocalMic = () => {
+        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            setError("Your browser does not support Speech Recognition.");
+            return;
+        }
+
+        if (isLocalListening) {
+            window.location.reload(); // Quick stop
+            return;
+        }
+
+        const recognition = new SpeechRecognition();
+        recognition.continuous = false;
+        recognition.interimResults = true;
+        recognition.lang = 'en-US';
+
+        recognition.onstart = () => setIsLocalListening(true);
+        recognition.onresult = (event: any) => {
+            const transcript = Array.from(event.results)
+                .map((result: any) => result[0])
+                .map((result: any) => result.transcript)
+                .join('');
+            setLocalInput(transcript);
+        };
+        recognition.onend = () => setIsLocalListening(false);
+        recognition.onerror = (event: any) => {
+            console.error('Speech recognition error:', event.error);
+            setIsLocalListening(false);
+            if (event.error === 'network') {
+                setError("Voice Recognition unreachable. Please check your internet or try typing.");
+            } else if (event.error === 'no-speech') {
+                // Ignore silent timeouts, just stop listening
+            } else {
+                setError(`Speech Error: ${event.error}`);
+            }
+        };
+        recognition.start();
+    };
 
     const stopAllAudio = () => {
         sourcesRef.current.forEach(source => {
@@ -170,7 +238,7 @@ ${report.differentiation || 'None provided.'}
 DISCLAIMER: This report is AI-generated for informational purposes and does not constitute a medical diagnosis. Always seek professional medical advice.
 `;
 
-            const response = await fetch('http://localhost:3001/api/send-report', {
+            const response = await fetch('/api/send-report', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -223,13 +291,28 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
     }, [activeView, fetchReports]);
 
     const summarizeSession = async (chatMessages: Message[]) => {
-        if (chatMessages.length < 1) return;
+        // Only generate report if there's enough context (at least 3 messages)
+        if (chatMessages.length < 3) {
+            console.log('Session too short for clinical report.');
+            setNotifications(prev => [{
+                id: Math.random().toString(36).substring(7),
+                type: 'info',
+                title: 'Conversation Too Short',
+                message: 'Please provide more symptom details (at least 3 messages) and start a new session for a full report.',
+                timestamp: new Date(),
+                read: false
+            }, ...prev]);
+            setShowNotifications(true);
+            return;
+        }
 
         setIsGeneratingReport(true);
-        console.log('--- DEBUG: GENERATING REPORT V4 (GEMINI 2.0 SINGLE MODEL) ---');
+        console.log(`--- DEBUG: GENERATING REPORT (Provider: ${provider}, Model: ${provider === 'gemini' ? (import.meta as any).env.VITE_GEMINI_CONTENT_MODEL : (import.meta as any).env.VITE_OLLAMA_MODEL}) ---`);
 
         try {
             const apiKey = (import.meta as any).env.VITE_GEMINI_API_KEY || '';
+            let reportResultText = '';
+
             if (!apiKey || apiKey === 'PLACEHOLDER_API_KEY') {
                 console.warn('API Key not set. Skipping summarization.');
                 setIsGeneratingReport(false);
@@ -252,25 +335,45 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
       
             Return ONLY the raw JSON.`;
 
-            // Use v1beta for gemini-2.0-flash-exp
-            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent?key=${apiKey}`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }]
-                })
-            });
+            if (provider === 'gemini') {
+                // Gemini Cloud Sumarization (Existing Logic)
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${CONTENT_MODEL}:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }]
+                    })
+                });
 
-            const data = await response.json();
-            console.log('📄 Gemini Summarization Response:', data);
+                const data = await response.json();
+                console.log('📄 Gemini Summarization Response:', data);
 
-            if (!response.ok) {
-                console.error('❌ Gemini API Error Response:', data);
-                setError(`API Error: ${data.error?.message || 'Failed to connect to Gemini 2.0'}`);
-                return;
+                if (!response.ok) {
+                    console.error('❌ Gemini API Error Response:', data);
+                    setError(`API Error: ${data.error?.message || 'Failed to connect to Gemini 2.0'}`);
+                    return;
+                }
+
+                reportResultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            } else {
+                // LOCAL OLLAMA SUMMARIZATION
+                const response = await fetch('/api/ollama/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: (import.meta as any).env.VITE_OLLAMA_MODEL || 'llama3.2',
+                        prompt: prompt,
+                        stream: false
+                    })
+                });
+
+                if (!response.ok) {
+                    throw new Error('Local engine failed to summarize. Is Ollama running?');
+                }
+
+                const data = await response.json();
+                reportResultText = data.response;
             }
-
-            const reportResultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
             if (reportResultText && user?.id) {
                 try {
@@ -304,7 +407,7 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                     fetchReports();
                 }
             } else {
-                console.warn('No report content received from Gemini.');
+                console.warn('No report content received from AI.');
                 setError('Failed to generate clinical report. Please try again.');
             }
         } catch (e: any) {
@@ -312,6 +415,61 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
             setError(`Summarization error: ${e.message || 'Unknown error'}`);
         } finally {
             setIsGeneratingReport(false);
+        }
+    };
+
+    const handleLocalSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!localInput.trim() || isLocalLoading) return;
+
+        const userText = localInput.trim();
+        setLocalInput('');
+        addMessage('user', userText);
+        setIsLocalLoading(true);
+        setError(null);
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 180000); // 3 minutes timeout
+
+        console.log(`[Local AI] Starting request to Ollama using model: ${ (import.meta as any).env.VITE_OLLAMA_MODEL || 'llama3.2' }`);
+        try {
+            const response = await fetch('/api/ollama/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    model: (import.meta as any).env.VITE_OLLAMA_MODEL || 'llama3.2',
+                    messages: [
+                        { role: 'system', content: SYSTEM_INSTRUCTION },
+                        ...messages.map(m => ({ role: m.role, content: m.text })),
+                        { role: 'user', content: userText }
+                    ],
+                    stream: false
+                })
+            });
+
+            console.log(`[Local AI] Response received. Status: ${response.status}`);
+            clearTimeout(timeoutId);
+
+            if (!response.ok) {
+                if (response.status === 404) throw new Error(`Model not found. Run "ollama pull ${ (import.meta as any).env.VITE_OLLAMA_MODEL || 'llama3.2' }"`);
+                throw new Error('Failed to reach local engine');
+            }
+
+            const data = await response.json();
+            if (data.message?.content) {
+                addMessage('assistant', data.message.content);
+            }
+        } catch (err: any) {
+            console.error('Local Chat Error:', err);
+            if (err.name === 'AbortError') {
+                setError('AI took too long to respond (Timeout). Try pulling llama3.2 for better speed.');
+            } else {
+                setError(`Local AI connection failed: ${err.message || 'Ensure Ollama is running'}`);
+            }
+        } finally {
+            setIsLocalLoading(false);
+            clearTimeout(timeoutId);
         }
     };
 
@@ -491,9 +649,11 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                             const volume = inputData.reduce((acc, val) => acc + Math.abs(val), 0) / inputData.length;
                             setIsUserSpeaking(volume > 0.01);
 
-                            sessionPromise.then(session => {
-                                session.sendRealtimeInput({ media: pcmBlob });
-                            });
+                             sessionPromise.then(session => {
+                                 if (session) {
+                                     session.sendRealtimeInput({ audio: pcmBlob });
+                                 }
+                             });
                         };
 
                         source.connect(scriptProcessor);
@@ -1098,19 +1258,38 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                             className="flex-1 flex flex-col min-w-0 min-h-0 bg-white shadow-2xl skew-x-[-0.5] origin-top-right z-10"
                         >
                             <header className="bg-white/80 backdrop-blur-md border-b border-slate-200 px-4 md:px-8 py-4 flex items-center justify-between shrink-0 sticky top-0">
-                                <h2 className="text-lg md:text-xl font-bold text-slate-800">Voice Consultation</h2>
-                                <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] md:text-xs font-bold ring-1 ${status === ConnectionStatus.CONNECTED ? 'bg-green-50 text-green-700 ring-green-200' :
-                                    status === ConnectionStatus.CONNECTING ? 'bg-blue-50 text-blue-700 ring-blue-200' :
-                                        status === ConnectionStatus.ERROR ? 'bg-red-50 text-red-700 ring-red-200' :
-                                            'bg-slate-100 text-slate-500 ring-slate-200'
-                                    }`}>
-                                    <span className={`w-2 h-2 rounded-full ${status === ConnectionStatus.CONNECTED ? 'bg-green-500 animate-pulse' :
-                                        status === ConnectionStatus.CONNECTING ? 'bg-blue-500 animate-pulse' :
-                                            status === ConnectionStatus.ERROR ? 'bg-red-500' :
-                                                'bg-slate-400'
-                                        }`} />
-                                    <span className="hidden sm:inline">{status}</span>
-                                    <span className="sm:hidden">{status === ConnectionStatus.CONNECTED ? 'Active' : status}</span>
+                                <h2 className="text-lg md:text-xl font-bold text-slate-800">
+                                    {provider === 'gemini' ? 'Voice Consultation (Cloud)' : 'Text Consultation (Local)'}
+                                </h2>
+                                <div className="flex items-center gap-4">
+                                    <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                                        <button
+                                            onClick={() => setProvider('gemini')}
+                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all ${provider === 'gemini' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+                                        >
+                                            Gemini
+                                        </button>
+                                        <button
+                                            onClick={() => setProvider('local')}
+                                            className={`px-3 py-1.5 rounded-lg text-[10px] font-bold transition-all ${provider === 'local' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}
+                                        >
+                                            Local
+                                        </button>
+                                    </div>
+
+                                    <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full text-[10px] md:text-xs font-bold ring-1 ${status === ConnectionStatus.CONNECTED ? 'bg-green-50 text-green-700 ring-green-200' :
+                                        status === ConnectionStatus.CONNECTING ? 'bg-blue-50 text-blue-700 ring-blue-200' :
+                                            status === ConnectionStatus.ERROR ? 'bg-red-50 text-red-700 ring-red-200' :
+                                                'bg-slate-100 text-slate-500 ring-slate-200'
+                                        }`}>
+                                        <span className={`w-2 h-2 rounded-full ${status === ConnectionStatus.CONNECTED ? 'bg-green-500 animate-pulse' :
+                                            status === ConnectionStatus.CONNECTING ? 'bg-blue-500 animate-pulse' :
+                                                status === ConnectionStatus.ERROR ? 'bg-red-500' :
+                                                    'bg-slate-400'
+                                            }`} />
+                                        <span className="hidden sm:inline">{status}</span>
+                                        <span className="sm:hidden">{status === ConnectionStatus.CONNECTED ? 'Active' : status}</span>
+                                    </div>
                                 </div>
                             </header>
 
@@ -1205,6 +1384,28 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                                     </div>
                                                 )}
 
+                                                {/* UI Loader State */}
+                                                {(isLocalLoading || (provider === 'gemini' && (currentInputText.current || currentOutputText.current))) && (
+                                                    <div className="flex gap-3 items-center text-blue-500 px-4 py-3 bg-blue-50/80 backdrop-blur-sm rounded-2xl w-fit animate-pulse border border-blue-100 mt-2 ml-4">
+                                                        <div className="flex items-center gap-2">
+                                                            <Bot className="w-4 h-4" />
+                                                            <span className="text-xs font-bold uppercase tracking-wider">
+                                                                {isLocalLoading 
+                                                                    ? (messages.length < 2 ? 'AI is warming up (Ollama)...' : 'AI is Thinking...') 
+                                                                    : 'AI Processing...'}
+                                                            </span>
+                                                        </div>
+                                                        {isLocalLoading && (
+                                                            <button 
+                                                                onClick={() => setIsLocalLoading(false)}
+                                                                className="p-1 hover:bg-blue-100 rounded-md transition-colors"
+                                                                title="Stop AI"
+                                                            >
+                                                                <X className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )}
                                                 <div ref={messagesEndRef} />
 
                                                 {/* AI Feature Suggestions */}
@@ -1234,16 +1435,38 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                                 )}
                                             </>
                                         )}
-                                        {(currentInputText.current || currentOutputText.current) && (
-                                            <div className="flex gap-2 items-center text-blue-500 px-4 py-2 bg-blue-50 rounded-full w-fit animate-pulse border border-blue-100">
-                                                <span className="relative flex h-2 w-2">
-                                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
-                                                    <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
-                                                </span>
-                                                <span className="text-xs font-bold uppercase tracking-wider">AI Processing...</span>
-                                            </div>
-                                        )}
                                     </div>
+
+                                    {provider === 'local' && (
+                                        <form onSubmit={handleLocalSubmit} className="p-4 border-t border-slate-100 bg-slate-50 flex gap-2">
+                                            <div className="flex items-center gap-2 w-full">
+                                                <button
+                                                    type="button"
+                                                    onClick={toggleLocalMic}
+                                                    className={`p-3 rounded-full transition-all duration-300 ${isLocalListening
+                                                        ? 'bg-red-100 text-red-600 animate-pulse'
+                                                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                                                        }`}
+                                                >
+                                                    <Zap className={`w-5 h-5 ${isLocalListening ? 'fill-current' : ''}`} />
+                                                </button>
+                                                <input
+                                                    type="text"
+                                                    value={localInput}
+                                                    onChange={(e) => setLocalInput(e.target.value)}
+                                                    placeholder={isLocalListening ? "Listening..." : "Describe your symptoms..."}
+                                                    className="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                />
+                                            </div>
+                                            <button
+                                                type="submit"
+                                                disabled={isLocalLoading}
+                                                className="bg-blue-600 text-white px-4 py-2 rounded-xl font-bold text-sm shadow-md hover:bg-blue-700 disabled:opacity-50 transition-all active:scale-95"
+                                            >
+                                                Send
+                                            </button>
+                                        </form>
+                                    )}
                                 </section>
 
                                 <section className="w-full md:w-80 flex flex-col gap-6 shrink-0">
@@ -1509,26 +1732,7 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                 </AnimatePresence>
             </div>
 
-            {/* Loading Overlay for Report Generation */}
-            {isGeneratingReport && (
-                <div className="fixed inset-0 bg-white/80 backdrop-blur-md z-[100] flex flex-col items-center justify-center animate-in fade-in duration-300">
-                    <div className="relative">
-                        <div className="w-24 h-24 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin"></div>
-                        <Activity className="absolute inset-0 m-auto w-10 h-10 text-blue-600 animate-pulse" />
-                    </div>
-                    <div className="mt-8 text-center">
-                        <h3 className="text-xl font-bold text-slate-800 mb-2">Analyzing Consultation...</h3>
-                        <p className="text-sm text-slate-500 max-w-xs mx-auto">
-                            SymptomSage is generating your clinical triage assessment. This will take just a few seconds.
-                        </p>
-                    </div>
-                    <div className="mt-12 flex gap-4">
-                        <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce [animation-delay:-0.3s]"></div>
-                        <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce [animation-delay:-0.15s]"></div>
-                        <div className="w-2 h-2 bg-blue-600 rounded-full animate-bounce"></div>
-                    </div>
-                </div>
-            )}
+
 
             {/* Modals & Overlays */}
             {showDocs && (
@@ -1698,6 +1902,28 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                 Done
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+            {isGeneratingReport && (
+                <div className="fixed inset-0 bg-white/80 backdrop-blur-md z-[60] flex items-center justify-center p-4">
+                    <div className="text-center space-y-6">
+                        <div className="relative inline-block">
+                            <div className="w-20 h-20 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+                            <Activity className="absolute inset-0 m-auto w-8 h-8 text-blue-600 animate-pulse" />
+                        </div>
+                        <div className="space-y-2">
+                            <h3 className="text-2xl font-black text-slate-900 tracking-tight">AI is Thinking...</h3>
+                            <p className="text-slate-500 font-medium max-w-xs mx-auto">
+                                SymptomSage is analyzing your conversation to generate a clinical report using llama3.2.
+                            </p>
+                        </div>
+                        <button
+                            onClick={() => setIsGeneratingReport(false)}
+                            className="px-6 py-2 bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700 rounded-xl font-bold text-xs uppercase tracking-widest transition-all shadow-sm"
+                        >
+                            Cancel Analysis
+                        </button>
                     </div>
                 </div>
             )}
