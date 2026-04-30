@@ -1024,243 +1024,247 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
     }, [messages, liveTranscription, activeView]);
 
     return (
-        <div className="flex flex-col md:flex-row h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans relative">
-            {/* Mobile Header (Only visible on mobile) */}
-            <header className="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between z-30 shrink-0">
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => setSidebarOpen(true)}
-                        className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 rounded-lg transition-colors"
-                    >
-                        <Activity className="w-6 h-6 text-blue-600" />
-                    </button>
-                    <h1 className="font-bold text-slate-800">SymptomSage</h1>
-                </div>
-                <div className="flex items-center gap-2">
-                    <button
-                        onClick={() => setShowNotifications(true)}
-                        className="p-2 text-slate-500 hover:bg-slate-50 rounded-lg relative"
-                    >
-                        <Bell className="w-5 h-5" />
-                        {notifications.filter(n => !n.isRead).length > 0 && (
-                            <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full" />
-                        )}
-                    </button>
-                    <UserButton afterSignOutUrl="/" />
-                </div>
-            </header>
-
-            {/* Mobile Sidebar Overlay */}
-            <AnimatePresence>
-                {sidebarOpen && (
-                    <>
-                        <motion.div
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            onClick={() => setSidebarOpen(false)}
-                            className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 md:hidden"
-                        />
-                        <motion.aside
-                            initial={{ x: '-100%' }}
-                            animate={{ x: 0 }}
-                            exit={{ x: '-100%' }}
-                            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-                            className="fixed top-0 left-0 bottom-0 w-72 bg-white z-50 flex flex-col md:hidden"
-                        >
-                            <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-100">
-                                        <Activity className="w-6 h-6 text-white" />
-                                    </div>
-                                    <h1 className="font-bold text-slate-800">SymptomSage</h1>
-                                </div>
-                                <button
-                                    onClick={() => setSidebarOpen(false)}
-                                    className="p-2 text-slate-400 hover:text-slate-600 rounded-lg transition-colors"
-                                >
-                                    <ChevronRight className="w-6 h-6 rotate-180" />
-                                </button>
-                            </div>
-                            <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-                                {[
-                                    { id: 'home', icon: Home, label: 'Home' },
-                                    { id: 'consultation', icon: MessageSquare, label: 'Consultation' },
-                                    { id: 'image-analysis', icon: Camera, label: 'Image Analysis' },
-                                    { id: 'hospital-locator', icon: MapPin, label: 'Hospital Locator' },
-                                    { id: 'reports', icon: History, label: 'Reports History' },
-                                    { id: 'assessment', icon: ClipboardList, label: 'Low Network', badge: 'Offline' }
-                                ].map((item) => (
-                                    <button
-                                        key={item.id}
-                                        onClick={() => {
-                                            setActiveView(item.id);
-                                            setSidebarOpen(false);
-                                        }}
-                                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === item.id
-                                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                                            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                                            }`}
-                                    >
-                                        <item.icon className={`w-5 h-5 ${activeView === item.id ? 'text-white' : 'text-slate-400 group-hover:text-blue-50 group-hover:text-blue-500 transition-colors'}`} />
-                                        <span className="font-semibold">{item.label}</span>
-                                        {item.badge && (
-                                            <span className={`ml-auto px-1.5 py-0.5 text-[9px] font-bold rounded uppercase ${activeView === item.id ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-700'}`}>
-                                                {item.badge}
-                                            </span>
-                                        )}
-                                    </button>
-                                ))}
-                            </nav>
-                            <div className="p-4 border-t border-slate-100">
-                                <button
-                                    onClick={() => setShowDocs(true)}
-                                    className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-all"
-                                >
-                                    <BookOpen className="w-5 h-5 text-slate-400" />
-                                    <span className="font-semibold">Documentation</span>
-                                </button>
-                            </div>
-                        </motion.aside>
-                    </>
-                )}
-            </AnimatePresence>
-
-            {/* Global AI Pulse Background */}
-            <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 opacity-30">
-                <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-200/50 rounded-full blur-[120px] animate-pulse" />
-                <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-200/50 rounded-full blur-[120px] animate-pulse [animation-delay:2s]" />
+        <div className="flex flex-col h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans relative">
+            {/* Global Warning Banner */}
+            <div className="bg-amber-50 border-b border-amber-200 py-2.5 px-4 text-center text-xs sm:text-sm font-semibold text-amber-800 shrink-0 z-50 shadow-sm flex items-center justify-center gap-2">
+                <span className="text-amber-500">⚠️</span>
+                <span><strong className="font-bold">IMPORTANT:</strong> AI assistant only. In case of emergency, call 911 immediately.</span>
             </div>
 
-            {/* Desktop Sidebar Navigation */}
-            <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col shrink-0 z-20">
-                <div className="p-6 border-b border-slate-100 flex items-center gap-3">
-                    <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-100 shrink-0">
-                        <Activity className="w-6 h-6 text-white" />
+            <div className="flex flex-col md:flex-row flex-1 overflow-hidden relative">
+                {/* Mobile Header (Only visible on mobile) */}
+                <header className="md:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between z-30 shrink-0">
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setSidebarOpen(true)}
+                            className="p-2 -ml-2 text-slate-500 hover:bg-slate-50 rounded-lg transition-colors"
+                        >
+                            <Activity className="w-6 h-6 text-blue-600" />
+                        </button>
+                        <h1 className="font-bold text-slate-800">SymptomSage</h1>
                     </div>
-                    <div>
-                        <h1 className="font-bold text-slate-800 leading-none">SymptomSage</h1>
-                        <span className="text-[10px] text-blue-600 font-bold uppercase tracking-widest">Medical AI</span>
-                    </div>
-                </div>
-
-                <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-                    <button
-                        onClick={() => setActiveView('home')}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'home'
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                            }`}
-                    >
-                        <Home className={`w-5 h-5 ${activeView === 'home' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
-                        <span className="font-semibold">Home</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveView('consultation')}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'consultation'
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                            }`}
-                    >
-                        <MessageSquare className={`w-5 h-5 ${activeView === 'consultation' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
-                        <span className="font-semibold">Consultation</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveView('image-analysis')}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'image-analysis'
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                            }`}
-                    >
-                        <Camera className={`w-5 h-5 ${activeView === 'image-analysis' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
-                        <span className="font-semibold">Image Analysis</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveView('hospital-locator')}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'hospital-locator'
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                            }`}
-                    >
-                        <MapPin className={`w-5 h-5 ${activeView === 'hospital-locator' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
-                        <span className="font-semibold">Hospital Locator</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveView('reports')}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'reports'
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                            }`}
-                    >
-                        <History className={`w-5 h-5 ${activeView === 'reports' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
-                        <span className="font-semibold">Reports History</span>
-                    </button>
-                    <button
-                        onClick={() => setActiveView('assessment')}
-                        className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'assessment'
-                            ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
-                            : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
-                            }`}
-                    >
-                        <ClipboardList className={`w-5 h-5 ${activeView === 'assessment' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
-                        <span className="font-semibold">Low Network</span>
-                        <span className="ml-auto px-1.5 py-0.5 bg-blue-100 text-blue-700 text-[9px] font-bold rounded uppercase">Offline</span>
-                    </button>
-
-                    <div className="pt-6 pb-2 px-4">
-                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Resources</span>
-                    </div>
-
-                    <button
-                        onClick={() => setShowDocs(true)}
-                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-all duration-200 group"
-                    >
-                        <BookOpen className="w-5 h-5 text-slate-400 group-hover:text-blue-500" />
-                        <span className="font-semibold">Documentation</span>
-                    </button>
-
-                    {patientContext && (
-                        <div className="mt-8 mx-4 p-4 bg-blue-50/50 rounded-2xl border border-blue-100/50">
-                            <div className="flex items-center gap-2 mb-2 text-blue-700">
-                                <Activity className="w-3.5 h-3.5" />
-                                <span className="text-[10px] font-bold uppercase tracking-wider">Clinical Memory</span>
-                            </div>
-                            <p className="text-[10px] text-blue-600 leading-relaxed mb-3">
-                                SymptomSage is using context from your previous 5 assessments.
-                            </p>
-                            <button
-                                onClick={async () => {
-                                    if (confirm('Clear all clinical memory?') && user?.id) {
-                                        await clearAllMemory(user.id);
-                                        setPatientContext('');
-                                        setAllReports([]);
-                                        setLatestReport(null);
-                                    }
-                                }}
-                                className="w-full py-2 bg-white text-blue-600 text-[10px] font-bold rounded-lg border border-blue-100 hover:bg-blue-600 hover:text-white transition-all active:scale-95 shadow-sm"
-                            >
-                                Clear Clinical History
-                            </button>
-                        </div>
-                    )}
-                </nav>
-
-                <div className="p-4 border-t border-slate-100 bg-slate-50/50">
-                    <div className="flex items-center gap-3 p-2 bg-white rounded-xl border border-slate-200 shadow-sm">
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => setShowNotifications(true)}
+                            className="p-2 text-slate-500 hover:bg-slate-50 rounded-lg relative"
+                        >
+                            <Bell className="w-5 h-5" />
+                            {notifications.filter(n => !n.isRead).length > 0 && (
+                                <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full" />
+                            )}
+                        </button>
                         <UserButton afterSignOutUrl="/" />
-                        <div className="flex-1 min-w-0">
-                            <p className="text-sm font-bold text-slate-800 truncate">{user?.firstName || 'User'}</p>
-                            <p className="text-[10px] text-slate-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
+                    </div>
+                </header>
+
+                {/* Mobile Sidebar Overlay */}
+                <AnimatePresence>
+                    {sidebarOpen && (
+                        <>
+                            <motion.div
+                                initial={{ opacity: 0 }}
+                                animate={{ opacity: 1 }}
+                                exit={{ opacity: 0 }}
+                                onClick={() => setSidebarOpen(false)}
+                                className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 md:hidden"
+                            />
+                            <motion.aside
+                                initial={{ x: '-100%' }}
+                                animate={{ x: 0 }}
+                                exit={{ x: '-100%' }}
+                                transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                                className="fixed top-0 left-0 bottom-0 w-72 bg-white z-50 flex flex-col md:hidden"
+                            >
+                                <div className="p-6 border-b border-slate-100 flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-100">
+                                            <Activity className="w-6 h-6 text-white" />
+                                        </div>
+                                        <h1 className="font-bold text-slate-800">SymptomSage</h1>
+                                    </div>
+                                    <button
+                                        onClick={() => setSidebarOpen(false)}
+                                        className="p-2 text-slate-400 hover:text-slate-600 rounded-lg transition-colors"
+                                    >
+                                        <ChevronRight className="w-6 h-6 rotate-180" />
+                                    </button>
+                                </div>
+                                <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+                                    {[
+                                        { id: 'home', icon: Home, label: 'Home' },
+                                        { id: 'consultation', icon: MessageSquare, label: 'Consultation' },
+                                        { id: 'image-analysis', icon: Camera, label: 'Image Analysis' },
+                                        { id: 'hospital-locator', icon: MapPin, label: 'Hospital Locator' },
+                                        { id: 'reports', icon: History, label: 'Reports History' },
+                                        { id: 'assessment', icon: ClipboardList, label: 'Low Network', badge: 'Offline' }
+                                    ].map((item) => (
+                                        <button
+                                            key={item.id}
+                                            onClick={() => {
+                                                setActiveView(item.id);
+                                                setSidebarOpen(false);
+                                            }}
+                                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === item.id
+                                                ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                                                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                                }`}
+                                        >
+                                            <item.icon className={`w-5 h-5 ${activeView === item.id ? 'text-white' : 'text-slate-400 group-hover:text-blue-50 group-hover:text-blue-500 transition-colors'}`} />
+                                            <span className="font-semibold">{item.label}</span>
+                                            {item.badge && (
+                                                <span className={`ml-auto px-1.5 py-0.5 text-[9px] font-bold rounded uppercase ${activeView === item.id ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-700'}`}>
+                                                    {item.badge}
+                                                </span>
+                                            )}
+                                        </button>
+                                    ))}
+                                </nav>
+                                <div className="p-4 border-t border-slate-100">
+                                    <button
+                                        onClick={() => setShowDocs(true)}
+                                        className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-all"
+                                    >
+                                        <BookOpen className="w-5 h-5 text-slate-400" />
+                                        <span className="font-semibold">Documentation</span>
+                                    </button>
+                                </div>
+                            </motion.aside>
+                        </>
+                    )}
+                </AnimatePresence>
+
+                {/* Global AI Pulse Background */}
+                <div className="absolute inset-0 pointer-events-none overflow-hidden z-0 opacity-30">
+                    <div className="absolute top-[-10%] right-[-10%] w-[40%] h-[40%] bg-blue-200/50 rounded-full blur-[120px] animate-pulse" />
+                    <div className="absolute bottom-[-10%] left-[-10%] w-[40%] h-[40%] bg-indigo-200/50 rounded-full blur-[120px] animate-pulse [animation-delay:2s]" />
+                </div>
+
+                {/* Desktop Sidebar Navigation */}
+                <aside className="hidden md:flex w-64 bg-white border-r border-slate-200 flex-col shrink-0 z-20">
+                    <div className="p-6 border-b border-slate-100 flex items-center gap-3">
+                        <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-100 shrink-0">
+                            <Activity className="w-6 h-6 text-white" />
+                        </div>
+                        <div>
+                            <h1 className="font-bold text-slate-800 leading-none">SymptomSage</h1>
+                            <span className="text-[10px] text-blue-600 font-bold uppercase tracking-widest">Medical AI</span>
                         </div>
                     </div>
-                </div>
-            </aside>
 
-            {/* Main Content Area */}
-            <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
-                <div className="bg-amber-50 border-b border-amber-200 p-2 text-center text-[10px] font-medium text-amber-800 sticky top-0 z-10">
-                    ⚠️ IMPORTANT: AI assistant only. In case of emergency, call 911 immediately.
-                </div>
+                    <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+                        <button
+                            onClick={() => setActiveView('home')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'home'
+                                ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                }`}
+                        >
+                            <Home className={`w-5 h-5 ${activeView === 'home' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
+                            <span className="font-semibold">Home</span>
+                        </button>
+                        <button
+                            onClick={() => setActiveView('consultation')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'consultation'
+                                ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                }`}
+                        >
+                            <MessageSquare className={`w-5 h-5 ${activeView === 'consultation' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
+                            <span className="font-semibold">Consultation</span>
+                        </button>
+                        <button
+                            onClick={() => setActiveView('image-analysis')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'image-analysis'
+                                ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                }`}
+                        >
+                            <Camera className={`w-5 h-5 ${activeView === 'image-analysis' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
+                            <span className="font-semibold">Image Analysis</span>
+                        </button>
+                        <button
+                            onClick={() => setActiveView('hospital-locator')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'hospital-locator'
+                                ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                }`}
+                        >
+                            <MapPin className={`w-5 h-5 ${activeView === 'hospital-locator' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
+                            <span className="font-semibold">Hospital Locator</span>
+                        </button>
+                        <button
+                            onClick={() => setActiveView('reports')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'reports'
+                                ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                }`}
+                        >
+                            <History className={`w-5 h-5 ${activeView === 'reports' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
+                            <span className="font-semibold">Reports History</span>
+                        </button>
+                        <button
+                            onClick={() => setActiveView('assessment')}
+                            className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group ${activeView === 'assessment'
+                                ? 'bg-blue-600 text-white shadow-md shadow-blue-100'
+                                : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'
+                                }`}
+                        >
+                            <ClipboardList className={`w-5 h-5 ${activeView === 'assessment' ? 'text-white' : 'text-slate-400 group-hover:text-blue-500'}`} />
+                            <span className="font-semibold">Low Network</span>
+                            <span className="ml-auto px-1.5 py-0.5 bg-blue-100 text-blue-700 text-[9px] font-bold rounded uppercase">Offline</span>
+                        </button>
+
+                        <div className="pt-6 pb-2 px-4">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Resources</span>
+                        </div>
+
+                        <button
+                            onClick={() => setShowDocs(true)}
+                            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-all duration-200 group"
+                        >
+                            <BookOpen className="w-5 h-5 text-slate-400 group-hover:text-blue-500" />
+                            <span className="font-semibold">Documentation</span>
+                        </button>
+
+                        {patientContext && (
+                            <div className="mt-8 mx-4 p-4 bg-blue-50/50 rounded-2xl border border-blue-100/50">
+                                <div className="flex items-center gap-2 mb-2 text-blue-700">
+                                    <Activity className="w-3.5 h-3.5" />
+                                    <span className="text-[10px] font-bold uppercase tracking-wider">Clinical Memory</span>
+                                </div>
+                                <p className="text-[10px] text-blue-600 leading-relaxed mb-3">
+                                    SymptomSage is using context from your previous 5 assessments.
+                                </p>
+                                <button
+                                    onClick={async () => {
+                                        if (confirm('Clear all clinical memory?') && user?.id) {
+                                            await clearAllMemory(user.id);
+                                            setPatientContext('');
+                                            setAllReports([]);
+                                            setLatestReport(null);
+                                        }
+                                    }}
+                                    className="w-full py-2 bg-white text-blue-600 text-[10px] font-bold rounded-lg border border-blue-100 hover:bg-blue-600 hover:text-white transition-all active:scale-95 shadow-sm"
+                                >
+                                    Clear Clinical History
+                                </button>
+                            </div>
+                        )}
+                    </nav>
+
+                    <div className="p-4 border-t border-slate-100 bg-slate-50/50">
+                        <div className="flex items-center gap-3 p-2 bg-white rounded-xl border border-slate-200 shadow-sm">
+                            <UserButton afterSignOutUrl="/" />
+                            <div className="flex-1 min-w-0">
+                                <p className="text-sm font-bold text-slate-800 truncate">{user?.firstName || 'User'}</p>
+                                <p className="text-[10px] text-slate-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+
+                {/* Main Content Area */}
+                <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative">
 
                 <NotificationPanel
                     isOpen={showNotifications}

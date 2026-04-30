@@ -232,7 +232,7 @@ IMPORTANT: Always include a disclaimer that this is not a professional medical d
     };
 
     return (
-        <div className="min-h-screen bg-slate-50 text-slate-900">
+        <div className="h-full bg-slate-50 text-slate-900">
             {/* Header */}
             <header className="bg-white border-b border-slate-200 px-4 md:px-6 py-4 flex items-center justify-between shadow-sm sticky top-0 z-40">
                 <div className="flex items-center gap-3 md:gap-4">
