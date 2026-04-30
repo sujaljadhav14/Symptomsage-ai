@@ -14,16 +14,22 @@ interface AnalysisResult {
 
 interface ImageAnalysisProps {
     onBack?: () => void;
+    globalProvider?: 'gemini' | 'local';
+    setGlobalProvider?: (provider: 'gemini' | 'local') => void;
 }
 
-const ImageAnalysis: React.FC<ImageAnalysisProps> = ({ onBack }) => {
+const ImageAnalysis: React.FC<ImageAnalysisProps> = ({ onBack, globalProvider, setGlobalProvider }) => {
     const navigate = useNavigate();
     const [capturedImage, setCapturedImage] = useState<string | null>(null);
     const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isCameraActive, setIsCameraActive] = useState(false);
-    const [provider, setProvider] = useState<'gemini' | 'local'>((import.meta as any).env.VITE_AI_PROVIDER || 'gemini');
+    
+    // Use global provider if provided, else fallback to local state
+    const [localProviderState, setLocalProviderState] = useState<'gemini' | 'local'>((import.meta as any).env.VITE_AI_PROVIDER || 'gemini');
+    const provider = globalProvider || localProviderState;
+    const setProvider = setGlobalProvider || setLocalProviderState;
 
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);

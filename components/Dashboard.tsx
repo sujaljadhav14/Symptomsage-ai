@@ -30,6 +30,7 @@ Guidelines:
 3. RED FLAGS: If the user describes life-threatening symptoms (chest pain, difficulty breathing, severe bleeding), urge them to call emergency services (911) immediately.
 4. TONE: Professional, calm, and supportive.
 5. CONCISENESS: Since this is a voice conversation, keep responses relatively brief and ask one question at a time.
+6. AUTO-STOP MECHANISM: Once you have asked enough questions (usually 3-5 turns) and gathered sufficient information to generate a clinical report, YOU MUST append the exact keyword "[END_ASSESSMENT]" at the very end of your final response. This will signal the system to stop the voice conversation and generate the report.
 `;
 
 const Dashboard: React.FC = () => {
@@ -89,6 +90,7 @@ const Dashboard: React.FC = () => {
     const currentInputText = useRef('');
     const currentOutputText = useRef('');
     const messagesRef = useRef<Message[]>([]);
+    const recognitionRef = useRef<any>(null);
 
     const addMessage = useCallback((role: 'user' | 'assistant', text: string) => {
         if (!text.trim()) return;
@@ -132,34 +134,81 @@ const Dashboard: React.FC = () => {
         }
 
         if (isLocalListening) {
-            window.location.reload(); // Quick stop
+            if (recognitionRef.current) recognitionRef.current.stop();
+            setIsLocalListening(false);
             return;
         }
 
         const recognition = new SpeechRecognition();
+        recognitionRef.current = recognition;
         recognition.continuous = false;
         recognition.interimResults = true;
         recognition.lang = 'en-US';
 
+        let finalTranscript = '';
+
         recognition.onstart = () => setIsLocalListening(true);
         recognition.onresult = (event: any) => {
-            const transcript = Array.from(event.results)
-                .map((result: any) => result[0])
-                .map((result: any) => result.transcript)
-                .join('');
-            setLocalInput(transcript);
+            let interim = '';
+            let isFinal = false;
+            
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript;
+                    isFinal = true;
+                } else {
+                    interim += event.results[i][0].transcript;
+                }
+            }
+            
+            setLocalInput(finalTranscript || interim);
+
+            // Auto-submit if the recognition has finalized a sentence
+            if (isFinal && finalTranscript.trim()) {
+                const textToSend = finalTranscript.trim();
+                setLocalInput('');
+                
+                // Manually trigger the submit logic for the local AI
+                const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
+                // We need to set localInput in state momentarily or pass it directly.
+                // Since handleLocalSubmit uses localInput state, we might need a workaround.
+                // It's safer to just trigger the AI request directly.
+                addMessage('user', textToSend);
+                setIsLocalLoading(true);
+                
+                // Make the API call directly
+                const controller = new AbortController();
+                fetch('/api/ollama/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    signal: controller.signal,
+                    body: JSON.stringify({
+                        model: (import.meta as any).env.VITE_OLLAMA_MODEL || 'llama3.2',
+                        messages: [
+                            { role: 'system', content: SYSTEM_INSTRUCTION },
+                            ...messagesRef.current.map(m => ({ role: m.role, content: m.text })),
+                            { role: 'user', content: textToSend }
+                        ],
+                        stream: false
+                    })
+                }).then(async res => {
+                    if (!res.ok) throw new Error('Local AI Failed');
+                    const data = await res.json();
+                    if (data.message?.content) addMessage('assistant', data.message.content);
+                }).catch(err => {
+                    console.error(err);
+                    setError('Local AI connection failed. Check if Ollama is running.');
+                }).finally(() => {
+                    setIsLocalLoading(false);
+                });
+            }
         };
         recognition.onend = () => setIsLocalListening(false);
         recognition.onerror = (event: any) => {
             console.error('Speech recognition error:', event.error);
             setIsLocalListening(false);
-            if (event.error === 'network') {
-                setError("Voice Recognition unreachable. Please check your internet or try typing.");
-            } else if (event.error === 'no-speech') {
-                // Ignore silent timeouts, just stop listening
-            } else {
-                setError(`Speech Error: ${event.error}`);
-            }
+            if (event.error === 'network') setError("Voice Recognition unreachable. Check internet connection.");
+            else if (event.error !== 'no-speech') setError(`Speech Error: ${event.error}`);
         };
         recognition.start();
     };
@@ -458,7 +507,14 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
 
             const data = await response.json();
             if (data.message?.content) {
-                addMessage('assistant', data.message.content);
+                let content = data.message.content;
+                if (content.includes('[END_ASSESSMENT]')) {
+                    content = content.replace(/\[END_ASSESSMENT\]/g, '').trim();
+                    addMessage('assistant', content);
+                    endSession();
+                } else {
+                    addMessage('assistant', content);
+                }
             }
         } catch (err: any) {
             console.error('Local Chat Error:', err);
@@ -597,11 +653,135 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
         );
     };
 
+    const startLocalVoiceLive = () => {
+        const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+            setError("Your browser does not support Speech Recognition. Please use Chrome or Edge.");
+            return;
+        }
+
+        const recognition = new SpeechRecognition();
+        recognitionRef.current = recognition;
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        // Multilingual: letting the browser use its auto-detect or default OS language
+        recognition.lang = navigator.language || 'en-US';
+
+        let finalTranscript = '';
+        let speechTimeout: NodeJS.Timeout | null = null;
+
+        const sendData = (textToSend: string) => {
+            if (!textToSend.trim()) return;
+            finalTranscript = ''; 
+            setLocalInput('');
+            
+            addMessage('user', textToSend);
+            setIsLocalLoading(true);
+            
+            const controller = new AbortController();
+            fetch('/api/ollama/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    model: (import.meta as any).env.VITE_OLLAMA_MODEL || 'llama3.2',
+                    messages: [
+                        { role: 'system', content: SYSTEM_INSTRUCTION },
+                        ...messagesRef.current.map(m => ({ role: m.role, content: m.text })),
+                        { role: 'user', content: textToSend }
+                    ],
+                    stream: false
+                })
+            }).then(async res => {
+                if (!res.ok) throw new Error('Local AI Failed');
+                const data = await res.json();
+                if (data.message?.content) {
+                    let content = data.message.content;
+                    if (content.includes('[END_ASSESSMENT]')) {
+                        content = content.replace(/\[END_ASSESSMENT\]/g, '').trim();
+                        addMessage('assistant', content);
+                        endSession();
+                    } else {
+                        addMessage('assistant', content);
+                    }
+                }
+            }).catch(err => {
+                console.error(err);
+                if (err.name !== 'AbortError') {
+                    setError('Local AI connection failed. Is Ollama running?');
+                }
+            }).finally(() => {
+                setIsLocalLoading(false);
+            });
+        };
+
+        recognition.onstart = () => setIsLocalListening(true);
+        recognition.onresult = (event: any) => {
+            // INTERRUPT LOGIC: If AI is talking and you start talking, it shuts up!
+            if (window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+            }
+
+            let interim = '';
+            let isFinal = false;
+            
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                if (event.results[i].isFinal) {
+                    finalTranscript += event.results[i][0].transcript;
+                    isFinal = true;
+                } else {
+                    interim += event.results[i][0].transcript;
+                }
+            }
+            
+            const liveText = finalTranscript || interim;
+            setLocalInput(liveText);
+
+            if (speechTimeout) clearTimeout(speechTimeout);
+
+            if (isFinal && finalTranscript.trim()) {
+                sendData(finalTranscript.trim());
+            } else if (liveText.trim()) {
+                // ANTI-STUCK MECHANISM: If Chrome stalls for 2.5 seconds, force send & restart
+                speechTimeout = setTimeout(() => {
+                    sendData(liveText.trim());
+                    try { recognition.stop(); } catch(e) {}
+                }, 2500);
+            }
+        };
+
+        recognition.onend = () => {
+            if (speechTimeout) clearTimeout(speechTimeout);
+            // Keep it listening continuously unless the user stops the session
+            if (!cleanupRef.current) {
+                try {
+                    recognition.start();
+                } catch(e) {}
+            } else {
+                setIsLocalListening(false);
+            }
+        };
+
+        recognition.onerror = (event: any) => {
+            if (event.error === 'no-speech') return; // Ignore silent timeouts
+            console.error('Speech recognition error:', event.error);
+        };
+
+        recognition.start();
+    };
+
     const startSession = async () => {
         try {
             cleanupRef.current = false;
             setStatus(ConnectionStatus.CONNECTING);
             setError(null);
+
+            if (provider === 'local') {
+                setStatus(ConnectionStatus.CONNECTED);
+                addMessage('assistant', "Hello! I am your local AI assistant. I am listening to you now...");
+                startLocalVoiceLive();
+                return;
+            }
 
             const ai = new GoogleGenAI({ apiKey: (import.meta as any).env.VITE_GEMINI_API_KEY || '' });
 
@@ -686,7 +866,16 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                     setShowHospitalLocatorSuggestion(true);
                                 }
                             }
-                            if (currentOutputText.current) addMessage('assistant', currentOutputText.current);
+                            if (currentOutputText.current) {
+                                let outputText = currentOutputText.current;
+                                if (outputText.includes('[END_ASSESSMENT]')) {
+                                    outputText = outputText.replace(/\[END_ASSESSMENT\]/g, '').trim();
+                                    addMessage('assistant', outputText);
+                                    endSession();
+                                } else {
+                                    addMessage('assistant', outputText);
+                                }
+                            }
                             console.log('🔄 Turn Complete. Transcript Syncing...');
                             currentInputText.current = '';
                             currentOutputText.current = '';
@@ -748,12 +937,16 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
         if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
         if (inputAudioContextRef.current) inputAudioContextRef.current.close();
         if (outputAudioContextRef.current) outputAudioContextRef.current.close();
+        if (recognitionRef.current) {
+            recognitionRef.current.stop();
+            setIsLocalListening(false);
+        }
         stopAllAudio();
         setStatus(ConnectionStatus.DISCONNECTED);
         sessionRef.current = null;
 
         // Flush any pending transcription
-        const finalMessages = [...messages];
+        const finalMessages = [...messagesRef.current];
         
         // Add any remaining uncommitted Gemini Live text
         if (currentInputText.current) {
@@ -1485,23 +1678,23 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                                         </div>
 
                                         <div className="relative group">
-                                            <div className={`w-40 h-40 rounded-full border-2 flex items-center justify-center transition-all duration-700 ${isUserSpeaking ? 'border-blue-500 scale-110 shadow-2xl shadow-blue-100 bg-blue-50/30' :
-                                                isAssistantSpeaking ? 'border-indigo-500 scale-110 shadow-2xl shadow-indigo-100 bg-indigo-50/30' :
+                                            <div className={`w-40 h-40 rounded-full border-2 flex items-center justify-center transition-all duration-700 ${(isUserSpeaking || isLocalListening) ? 'border-blue-500 scale-110 shadow-2xl shadow-blue-100 bg-blue-50/30' :
+                                                (isAssistantSpeaking || isLocalSpeaking) ? 'border-indigo-500 scale-110 shadow-2xl shadow-indigo-100 bg-indigo-50/30' :
                                                     'border-slate-100 bg-slate-50/20'
                                                 }`}>
                                                 {status === ConnectionStatus.CONNECTED ? (
                                                     <div className="flex flex-col items-center">
                                                         <LiveVisualizer
-                                                            isActive={isUserSpeaking || isAssistantSpeaking}
-                                                            color={isUserSpeaking ? 'bg-blue-500' : 'bg-indigo-500'}
+                                                            isActive={isUserSpeaking || isAssistantSpeaking || isLocalListening || isLocalSpeaking}
+                                                            color={(isUserSpeaking || isLocalListening) ? 'bg-blue-500' : 'bg-indigo-500'}
                                                         />
                                                         <div className="mt-4 flex flex-col items-center">
-                                                            <span className={`text-[10px] font-bold uppercase tracking-widest ${isUserSpeaking ? 'text-blue-600' : isAssistantSpeaking ? 'text-indigo-600' : 'text-slate-400'}`}>
-                                                                {isUserSpeaking ? 'Listening' : isAssistantSpeaking ? 'Speaking' : 'Waiting'}
+                                                            <span className={`text-[10px] font-bold uppercase tracking-widest ${(isUserSpeaking || isLocalListening) ? 'text-blue-600' : (isAssistantSpeaking || isLocalSpeaking) ? 'text-indigo-600' : 'text-slate-400'}`}>
+                                                                {(isUserSpeaking || isLocalListening) ? 'Listening' : (isAssistantSpeaking || isLocalSpeaking) ? 'Speaking' : 'Waiting'}
                                                             </span>
                                                             <div className="flex gap-1 mt-1">
                                                                 {[1, 2, 3].map(i => (
-                                                                    <div key={i} className={`w-1 h-1 rounded-full transition-all duration-300 ${isUserSpeaking || isAssistantSpeaking ? 'bg-current h-2 animate-bounce' : 'bg-slate-200'}`} style={{ animationDelay: `${i * 0.1}s` }} />
+                                                                    <div key={i} className={`w-1 h-1 rounded-full transition-all duration-300 ${(isUserSpeaking || isAssistantSpeaking || isLocalListening || isLocalSpeaking) ? 'bg-current h-2 animate-bounce' : 'bg-slate-200'}`} style={{ animationDelay: `${i * 0.1}s` }} />
                                                                 ))}
                                                             </div>
                                                         </div>
@@ -1730,7 +1923,11 @@ DISCLAIMER: This report is AI-generated for informational purposes and does not 
                             exit={{ opacity: 0, y: 20 }}
                             className="flex-1 overflow-hidden z-10"
                         >
-                            <ImageAnalysis onBack={() => setActiveView('home')} />
+                            <ImageAnalysis 
+                                onBack={() => setActiveView('home')} 
+                                globalProvider={provider}
+                                setGlobalProvider={setProvider}
+                            />
                         </motion.div>
                     ) : null}
                 </AnimatePresence>
